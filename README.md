@@ -172,8 +172,8 @@ Where a fix lands depends on where the vulnerable package is named:
 | The vulnerable package is | Renovate's fix |
 | --- | --- |
 | A direct dependency | Bumps its range in `package.json` or `composer.json` |
-| Transitive, and an `overrides` entry names it | Bumps the override value |
-| Transitive, with no override | Nothing. Renovate only updates what a manifest names. Add a scoped override that names the parent bringing it in — even when lock-file maintenance would reach the fix, because a lock-file-only fix leaves the manifest admitting the vulnerable version. Renovate maintains the override from then on. The [`security-updates`](https://github.com/linchpin/skills/tree/main/skills/security-updates) skill in `linchpin/skills` has the recipe and when an override comes out |
+| Transitive, and an `overrides` entry names it | Bumps the override value. This is the only update Renovate raises for an override |
+| Transitive, with no override | Nothing. Renovate only updates what a manifest names. Add a scoped override that names the parent bringing it in — even when lock-file maintenance would reach the fix, because a lock-file-only fix leaves the manifest admitting the vulnerable version. From then on Renovate moves the override only for a later advisory. The [`security-updates`](https://github.com/linchpin/skills/tree/main/skills/security-updates) skill in `linchpin/skills` has the recipe and when an override comes out |
 
 `vulnerabilityAlerts.rangeStrategy` is `bump` because Renovate's own default for security fixes
 is `update-lockfile`: a fix inside the current range would change only the lock file and leave
@@ -193,9 +193,23 @@ only `maintenance/*`, so a repository with no open window gets no fixes at all. 
 default branch. A repository that should get fixes without a window sets
 `"baseBranchPatterns": ["$default"]` of its own.
 
-Every override update, security fix or not, is its own PR labelled `overrides`, and none
-automerges, in the `automerge` preset too. An override forces a package past the range its
-parent asked for, so each bump earns a look at whether the parent still works.
+Renovate raises an override only for a security fix. An override is a security floor, not a
+dependency to keep current, so routine updates to `overrides` entries are switched off
+(`enabled: false` on `depType: overrides`). An in-range update would change only the lock file,
+and a newer release is no reason to move a floor. What an override needs instead is a periodic
+check that its parent still admits the vulnerable version, and removal once it doesn't.
+Lock-file maintenance still refreshes overridden packages along with everything else, inside
+each override's range.
+
+Security fixes still get through because `vulnerabilityAlerts.enabled` is `true`. Renovate
+applies `vulnerabilityAlerts` to the vulnerable dependency as `force`, which re-enables a
+disabled one. Renovate's own `security:only-security-updates` preset works the same way. A
+side effect: a dependency a repository switches off with its own `enabled: false` rule also
+gets security fixes.
+
+Each override fix is its own `[SECURITY]` PR labelled `overrides`, and none automerges, in the
+`automerge` preset too. An override forces a package past the range its parent asked for, so
+each bump earns a look at whether the parent still works.
 
 ## Commit prefixes
 
