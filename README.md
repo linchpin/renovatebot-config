@@ -166,8 +166,9 @@ What the presets do with an alert:
 
 - **Raised on every base branch Renovate processes,** the default branch included, whatever the
   routing add-ons say. `vulnerabilityAlerts.enabled: true` is what lets a fix past an
-  `enabled: false` rule. In a rolling repository the copy in `maintenance` closes itself once
-  the default branch's fix comes in.
+  `enabled: false` rule, any `enabled: false` rule: a dependency a repository switches off with
+  a rule of its own gets security fixes too. In a rolling repository the copy in `maintenance`
+  closes itself once the default branch's fix comes in.
 - **Never automerged,** in the `automerge` preset too. A fix on the default branch skips the
   window and the nightly test, so a person merges it.
 - **Written into the manifest.** `rangeStrategy: bump` raises the range, rather than Renovate's
@@ -198,6 +199,8 @@ override exists to hold a floor, and a routine bump moves that floor past what t
 asked for, sometimes across a major the parent cannot run. Between October and December 2026
 these presets raised 118 override PRs across seven repositories, and four were security fixes.
 A disabled entry still gets its `[SECURITY]` fix, as its own PR labelled `overrides`.
+Lock-file maintenance still refreshes overridden packages along with everything else, inside
+each override's range.
 
 One known fault in that fix: Renovate reads an override's locked version from the top-level
 `node_modules/<name>` entry only. Where two majors of a package are installed, it can credit the
