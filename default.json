@@ -18,6 +18,8 @@
     }
   },
   "vulnerabilityAlerts": {
+    "enabled": true,
+    "automerge": false,
     "rangeStrategy": "bump",
     "addLabels": [
       "security"
@@ -711,13 +713,14 @@
       "commitBody": "{{#each upgrades as |upgrade|}}update(wp-plugin): {{replace '-' ' ' (lookup (split depName '-') 1 ) }} {{#if upgrade.currentValue}}{{{upgrade.currentValue}}} => {{/if}}{{{upgrade.newValue}}}\n{{/each}}"
     },
     {
-      "description": "npm overrides force a transitive package past the range its parent asks for, so bumping one can break that parent. Each gets its own PR (never grouped, so one breaking override cannot hold back the rest), is never automerged, and carries the overrides label (set through labels, not addLabels, because a security fix forces its own addLabels and would drop it). A security fix to an override arrives the same way, as its own [SECURITY] PR that rewrites the override value, because vulnerabilityAlerts uses rangeStrategy bump.",
+      "description": "An npm override is a security floor, not a dependency to keep current, so Renovate raises no routine update for one. It moves only when an advisory needs it to: vulnerabilityAlerts.enabled true re-enables a disabled dependency for its [SECURITY] fix, as Renovate's own security:only-security-updates preset does. That fix is its own PR, labelled overrides (through labels, because a security fix forces its own addLabels), and never automerged. A range-keyed override such as ws@<8.17.1 is not a package name, so Renovate skips it outright.",
       "matchManagers": [
         "npm"
       ],
       "matchDepTypes": [
         "overrides"
       ],
+      "enabled": false,
       "groupName": null,
       "commitMessagePrefix": "build(deps):",
       "labels": [

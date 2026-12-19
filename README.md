@@ -115,11 +115,8 @@ and is explicit, since `linchpin/**` also covers third-party plugins mirrored on
 packagist.linchpin.com, which stay in the window. Add a Linchpin package there the first time a
 repository consumes it.
 
-Security fixes are raised per base branch like any other update, and the window's
-`enabled: false` rules apply to them too: Renovate raises a fix for a dependency a `packageRules`
-entry disables only when `vulnerabilityAlerts.enabled` is `true`, which these presets do not set.
-A non-major security fix therefore lands in the window, not on the default branch. See
-[Security fixes](#security-fixes).
+Security fixes ignore this routing: they are raised against the default branch as well as the
+window. See [Security fixes](#security-fixes).
 
 ### Rolling maintenance
 
@@ -157,45 +154,55 @@ the preset above.
 
 ## Security fixes
 
-Renovate applies security fixes; Dependabot only reports them. Keep Dependabot **alerts** on —
-they are the feed `vulnerabilityAlerts` reads — and switch off Dependabot **security updates**,
-the PR opener, on every repository that uses these presets. A Dependabot security update edits
-only the lock file, which lock-file maintenance already rewrites, so it lands stale and fights
-Renovate:
+Dependabot **reports** advisories; Renovate **fixes** them. Keep Dependabot alerts on, because
+they are the feed Renovate reads, and switch off Dependabot security updates, which only ever
+edit the lock file:
 
 ```bash
 gh api -X DELETE repos/linchpin/<repo>/automated-security-fixes   # alerts unaffected
 ```
 
-Where a fix lands depends on where the vulnerable package is named:
+What the presets do with an alert:
 
-| The vulnerable package is | Renovate's fix |
-| --- | --- |
-| A direct dependency | Bumps its range in `package.json` or `composer.json` |
-| Transitive, and an `overrides` entry names it | Bumps the override value |
-| Transitive, with no override | Nothing. Renovate only updates what a manifest names. Add a scoped override that names the parent bringing it in — even when lock-file maintenance would reach the fix, because a lock-file-only fix leaves the manifest admitting the vulnerable version. Renovate maintains the override from then on. The [`security-updates`](https://github.com/linchpin/skills/tree/main/skills/security-updates) skill in `linchpin/skills` has the recipe and when an override comes out |
+- **Raised on every base branch Renovate processes,** the default branch included, whatever the
+  routing add-ons say. `vulnerabilityAlerts.enabled: true` is what lets a fix past an
+  `enabled: false` rule. In a rolling repository the copy in `maintenance` closes itself once
+  the default branch's fix comes in.
+- **Never automerged,** in the `automerge` preset too. A fix on the default branch skips the
+  window and the nightly test, so a person merges it.
+- **Written into the manifest.** `rangeStrategy: bump` raises the range, rather than Renovate's
+  default `update-lockfile`, which would leave the manifest admitting the vulnerable version.
+- **Labelled `security`.**
 
-`vulnerabilityAlerts.rangeStrategy` is `bump` because Renovate's own default for security fixes
-is `update-lockfile`: a fix inside the current range would change only the lock file and leave
-the override, or the direct range, still admitting the vulnerable version.
+The default preset alone targets only `maintenance/*`, so a repository with no open window gets
+no fixes at all. Add `"baseBranchPatterns": ["$default"]`, or one of the routing add-ons.
 
-One blind spot: Renovate reads an override's locked version only from the top-level
-`node_modules/<name>` lock entry. When npm nests the overridden copy under its parent (because
-another copy of the same package sits at the top level), Renovate assumes the newest version the
-override's range allows, so it raises nothing for a fix that range already admits. Lock-file
-maintenance would eventually resolve a safe version, but that is the lock-file-only fix the
-standard rejects: raise the override's floor to the patched version by hand. The Dependabot
-alert stays open until someone does.
+### npm overrides are security floors
 
-Security fixes skip schedules and PR limits, but not base branches. The default preset targets
-only `maintenance/*`, so a repository with no open window gets no fixes at all. The
-`maintenance-window` add-on does not change that for non-major fixes, which it keeps off the
-default branch. A repository that should get fixes without a window sets
-`"baseBranchPatterns": ["$default"]` of its own.
+Renovate only updates what a manifest names, so a vulnerable transitive package needs an
+`overrides` entry. The [`security-updates`](https://github.com/linchpin/skills/tree/main/skills/security-updates)
+skill owns the recipe. Write the entry with the vulnerable range in its key:
 
-Every override update, security fix or not, is its own PR labelled `overrides`, and none
-automerges, in the `automerge` preset too. An override forces a package past the range its
-parent asked for, so each bump earns a look at whether the parent still works.
+```json
+"overrides": {
+  "ws@>=8.0.0 <8.17.1": "^8.17.1"
+}
+```
+
+npm applies it only where a parent's declared range overlaps the key, so it touches no copy
+that was never vulnerable, it covers a parent added later, and it stops applying on its own once
+no parent admits the vulnerable range. Renovate skips it, because the key is not a package name.
+
+The default preset disables every other `overrides` entry (`matchDepTypes: ["overrides"]`). An
+override exists to hold a floor, and a routine bump moves that floor past what the advisory
+asked for, sometimes across a major the parent cannot run. Between October and December 2026
+these presets raised 118 override PRs across seven repositories, and four were security fixes.
+A disabled entry still gets its `[SECURITY]` fix, as its own PR labelled `overrides`.
+
+One known fault in that fix: Renovate reads an override's locked version from the top-level
+`node_modules/<name>` entry only. Where two majors of a package are installed, it can credit the
+newer one to an entry pinned on the older major, and propose moving that entry across the major.
+A range-keyed entry avoids it, because Renovate never looks at one.
 
 ## Commit prefixes
 
